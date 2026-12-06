@@ -40,6 +40,8 @@ Under **Queue & bookings → Bookings**, choose a station, date, start time, and
 
 In **Settings → Stations**, the owner can add stations by type and number. New stations use the rates for their type. **Settings → Owner account** shows the owner's account details and password change form. The owner's name and username are reserved for that account.
 
+To remove a station, select the trash icon next to its number in **Settings → Stations** and confirm. First end its active session and cancel any current or upcoming bookings. The station disappears from the dashboard, manual entry, and new bookings. Its past sessions and receipts stay available in reports and Excel exports. Add the same type and number again to bring the station back with its history.
+
 Changing the play mode or controller count during a session closes the current segment and starts a new one at the applicable rate. Each started minute counts as a full minute. Each segment total is rounded to the nearest toman or hundredth of the selected currency. The app records each segment's rate and each snack's price when it is added to the order.
 
 Record a partial payment and its method while the game continues. The remaining balance appears at checkout. The final receipt shows the play segments and recorded payments. Session reports use the session end time. Payment reports use the time of each payment. The Excel export puts them on separate sheets.
@@ -111,6 +113,8 @@ Docker در اولین اجرا ایمیج پایهٔ Node.js را در صورت
 
 در «تنظیمات ← دستگاه‌ها»، با انتخاب نوع و شماره می‌توانید دستگاه اضافه کنید. دستگاه جدید از تعرفهٔ نوع خودش استفاده می‌کند. در «تنظیمات ← حساب مالک»، مشخصات حساب مالک و فرم تغییر رمز در دسترس است. نام و نام کاربری مالک برای همین حساب رزرو هستند و فهرست «کارمندان» حساب‌های کارمندی را نشان می‌دهد.
 
+برای حذف دستگاه، در «تنظیمات ← دستگاه‌ها» روی آیکون سطل زباله کنار شمارهٔ آن بزنید و تأیید کنید. ابتدا بازی فعال دستگاه را ببندید و رزروهای جاری یا آیندهٔ آن را لغو کنید. دستگاه از داشبورد، ثبت دستی و رزرو جدید خارج می‌شود. بازی‌های قبلی و رسیدهای آن در گزارش و خروجی Excel در دسترس می‌مانند. با افزودن دوبارهٔ همان نوع و شماره، دستگاه با سوابقش به فهرست برمی‌گردد.
+
 رابط و فایل Excel فارسی از قلم B Nazanin نصب‌شده روی کامپیوتر استفاده می‌کنند.
 
 در پنجرهٔ بازی فعال، تغییر حالت یا تعداد دسته بخش قبلی را می‌بندد و بخش بعدی را با تعرفهٔ جدید شروع می‌کند. در هر بخش، هر دقیقهٔ شروع‌شده یک دقیقه حساب می‌شود و مبلغ به نزدیک‌ترین تومان یا صدم واحد پول گرد می‌شود. برنامه تعرفهٔ هر بخش و قیمت کالا را هنگام افزودن به سفارش ذخیره می‌کند.
@@ -181,6 +185,8 @@ Docker при необходимости скачает базовый обра�
 В разделе **Очередь и бронь → Бронирования** укажите устройство, дату, время начала и длительность. По умолчанию бронирование длится 60 минут. Длительность можно изменить. Бронирования одного устройства не могут пересекаться. В течение забронированного времени сеанс можно запустить из записи бронирования. Бронирования и сеансы, внесённые вручную, используют календарь текущего языка и время Тегерана.
 
 В разделе **Настройки → Устройства** владелец может добавлять устройства по типу и номеру. Новые устройства используют тарифы своего типа. В разделе **Настройки → Учётная запись владельца** доступны данные владельца и форма смены пароля. Имя владельца и его имя пользователя зарезервированы за этой учётной записью.
+
+Чтобы удалить устройство, нажмите значок корзины рядом с его номером в разделе **Настройки → Устройства** и подтвердите действие. Сначала завершите активный сеанс и отмените текущие и будущие бронирования устройства. Устройство исчезнет с панели, из ручного ввода и из списка для новых бронирований. Прежние сеансы и чеки останутся в отчётах и выгрузках Excel. Чтобы вернуть устройство вместе с его историей, добавьте его снова с тем же типом и номером.
 
 При смене режима игры или количества геймпадов текущий отрезок сеанса закрывается и начинается новый по соответствующему тарифу. Каждая начатая минута считается полной. Итог по отрезку округляется до ближайшего тумана или сотой доли выбранной валюты. Тариф сохраняется для каждого отрезка, а цена товара фиксируется при добавлении в заказ.
 

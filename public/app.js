@@ -26,6 +26,7 @@ const icons = {
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h.01m4 0h.01m4 0h.01"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>',
   search: '<circle cx="10.5" cy="10.5" r="5.8"/><path d="m15 15 5 5"/>',
   activity: '<path d="M2 12h5l3-7 4 14 3-7h5"/>',
   check: '<path d="m5 12 4 4 10-10"/>',
@@ -310,13 +311,11 @@ async function renderPage() {
       renderSettings(workspace);
     }
     if (page === 'reports') {
-      if (!state.data) {
-        const data = await api('/dashboard');
-        if (version !== viewVersion) return;
-        acceptDashboard(data);
-      }
-      if (!state.report) state.report = { from: today(), to: today(), type: '', device: '', currency: state.currency };
-      renderReports(workspace);
+      const { now, currency, devices } = await api('/reports/stations');
+      if (version !== viewVersion) return;
+      timeOffset = now - Date.now();
+      if (!state.report) state.report = { from: today(), to: today(), type: '', device: '', currency };
+      renderReports(workspace, devices);
     }
   } catch (error) {
     if (version !== viewVersion) return;
@@ -716,7 +715,8 @@ async function showQuote(play) {
 
 function showManual() {
   const { currency, devices, rates, products } = state.data;
-  const fallback = devices.find(device => state.type === 'all' || device.type === state.type);
+  const fallback = devices.find(device => state.type === 'all' || device.type === state.type) ?? devices[0];
+  if (!fallback) return notify(t('هیچ دستگاه فعالی ثبت نشده است.'), true);
   const localNow = nowTehran();
   const items = new Map();
   const form = dialog(t('ثبت دستی بازی'),
@@ -933,11 +933,39 @@ function settingsDevices(content) {
       const devices = state.settings.devices.filter(device => device.type === type);
       return `<section class="rate-card" ${theme(type)}>
         <h3 class="rate-title">${icon(info.icon)}${t(info.name)}</h3>
-        <div class="device-numbers">${devices.map(device => `<bdi class="status latin">${labelDevice(device)}</bdi>`).join('')}</div>
+        ${devices.length ? `<div class="device-numbers">${devices.map(device => {
+          const label = encode(t('حذف دستگاه {name}', { name: labelDevice(device) }));
+          return `<span class="device-number"><bdi class="latin">${labelDevice(device)}</bdi>
+            <button type="button" class="device-remove" aria-label="${label}" title="${label}" data-remove-device="${device.id}">${icon('trash')}</button>
+          </span>`;
+        }).join('')}</div>` : `<p class="hint">${t('دستگاهی ثبت نشده است.')}</p>`}
       </section>`;
     }).join('')}</div>
   </div>`;
   content.querySelector('[data-new-device]').onclick = showDeviceEditor;
+  content.onclick = event => {
+    const remove = event.target.closest('[data-remove-device]');
+    if (remove) showDeviceRemoval(state.settings.devices.find(device => device.id === Number(remove.dataset.removeDevice)));
+  };
+}
+
+function showDeviceRemoval(device) {
+  const name = labelDevice(device);
+  const form = dialog(`${t('حذف دستگاه')} <bdi class="latin">${name}</bdi>`, `<form class="modal-body">
+    <p>${t('دستگاه از فهرست بازی و رزرو خارج می‌شود. بازی‌های قبلی، رسیدها و گزارش‌ها حفظ می‌شوند.')}</p>
+    ${errorSlot}<div class="modal-actions">
+      <button class="button" type="button" data-cancel autofocus>${t('انصراف')}</button>
+      <button class="button danger" type="submit">${icon('trash')}${t('حذف دستگاه')}</button>
+    </div></form>`);
+  form.querySelector('[data-cancel]').onclick = () => modal.close();
+  bindForm(form, async () => {
+    await api(`/settings/devices/${device.id}`, 'DELETE');
+    state.data = null;
+    modal.close();
+    await reloadSettings();
+    app.querySelector('[data-new-device]')?.focus();
+    notify(t('دستگاه {name} حذف شد.', { name }));
+  });
 }
 
 function showDeviceEditor() {
@@ -1264,6 +1292,7 @@ function showQueueEditor() {
 
 async function showReservationEditor() {
   acceptDashboard(await api('/dashboard'));
+  if (!state.data.devices.length) throw new Error(t('هیچ دستگاه فعالی ثبت نشده است.'));
   const quarter = 15 * 60_000;
   const next = new Date((Math.floor(Date.parse(nowTehran()) / quarter) + 1) * quarter).toISOString();
   const nextDate = next.slice(0, 10);
@@ -1320,7 +1349,7 @@ function onVisitAction(event) {
   });
 }
 
-function renderReports(workspace) {
+function renderReports(workspace, stations) {
   const { from, to, type, currency } = state.report;
   workspace.innerHTML = `<header class="page-heading">
     <div><h1>${t('گزارش عملکرد')}</h1><p>${t('گزارش به وقت تهران')} · ${t(language === 'fa' ? 'تقویم شمسی' : 'تقویم میلادی')}</p></div>
@@ -1345,9 +1374,9 @@ function renderReports(workspace) {
   const form = workspace.querySelector('form');
   const filters = () => ({ type: form.elements.type.value, device: form.elements.device.value, currency: form.elements.currency.value });
   const setDevices = (current = '') => {
-    const list = state.data.devices.filter(device => !form.elements.type.value || device.type === form.elements.type.value);
+    const list = stations.filter(device => !form.elements.type.value || device.type === form.elements.type.value);
     form.elements.device.innerHTML = `<option value="">${t('همه')}</option>`
-      + list.map(device => `<option value="${device.id}" ${String(device.id) === current ? 'selected' : ''}>${labelDevice(device)}</option>`).join('');
+      + list.map(device => `<option value="${device.id}" ${String(device.id) === current ? 'selected' : ''}>${labelDevice(device)}${device.removed ? ` (${t('حذف‌شده')})` : ''}</option>`).join('');
   };
   setDevices(state.report.device);
   form.elements.type.onchange = () => setDevices();
@@ -1356,7 +1385,7 @@ function renderReports(workspace) {
     const target = event.target.closest('[data-range]');
     if (!target) return;
     state.report = { ...filters(), from: today(Number(target.dataset.range)), to: today() };
-    renderReports(workspace);
+    renderReports(workspace, stations);
   };
   bindForm(form, async fields => {
     const from = readDate(fields, 'from');
@@ -1366,7 +1395,7 @@ function renderReports(workspace) {
       throw new Error(t('بازه باید بین یک روز تا ۳۶۶ روز باشد.'));
     }
     state.report = { ...filters(), from, to };
-    renderReports(workspace);
+    renderReports(workspace, stations);
   });
   loadReport(workspace, form);
 }
