@@ -46,7 +46,8 @@ db.exec(`
   );
   CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS devices (
-    id INTEGER PRIMARY KEY, type TEXT NOT NULL, number INTEGER NOT NULL, UNIQUE(type, number)
+    id INTEGER PRIMARY KEY, type TEXT NOT NULL, number INTEGER NOT NULL,
+    removed INTEGER NOT NULL DEFAULT 0 CHECK(removed IN (0, 1)), UNIQUE(type, number)
   );
   ${ratesTable}
   CREATE TABLE IF NOT EXISTS products (
@@ -131,6 +132,9 @@ transaction(() => {
     if (!hasColumn(table, 'currency')) {
       db.exec(`ALTER TABLE ${table} ADD COLUMN currency TEXT NOT NULL DEFAULT '${DEFAULT_CURRENCY}'`);
     }
+  }
+  if (!hasColumn('devices', 'removed')) {
+    db.exec('ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0 CHECK(removed IN (0, 1))');
   }
   for (const [type, count] of Object.entries(deviceTypes)) {
     for (let number = 1; number <= count; number++) {
@@ -252,7 +256,8 @@ function createUser(body, role) {
 }
 
 function validatePlay(body, currency) {
-  const device = get('SELECT * FROM devices WHERE id = ?', integer(body.deviceId, 1, Number.MAX_SAFE_INTEGER, 'دستگاه را انتخاب کنید.'));
+  const device = get('SELECT id,type,number FROM devices WHERE id=? AND removed=0',
+    integer(body.deviceId, 1, Number.MAX_SAFE_INTEGER, 'دستگاه را انتخاب کنید.'));
   if (!device) reject(404, 'دستگاه پیدا نشد.');
   if (!playModes.includes(body.mode)) reject(400, 'نوع بازی را انتخاب کنید.');
   const players = device.type === 'pc'
@@ -332,14 +337,14 @@ function dashboard() {
   const currency = shopCurrency();
   return {
     now, shop: shopName(), currency,
-    devices: all(`SELECT d.*, p.id AS play_id, p.started_at, p.mode, p.players, p.hourly_rate,
+    devices: all(`SELECT d.id,d.type,d.number, p.id AS play_id, p.started_at, p.mode, p.players, p.hourly_rate,
       r.id AS reservation_id,r.name AS reservation_name,r.starts_at AS reserved_start,r.ends_at AS reserved_end,
       CASE WHEN r.starts_at<=? THEN 1 ELSE 0 END AS reserved_now
       FROM devices d LEFT JOIN plays p ON p.device_id=d.id AND p.status='active'
       LEFT JOIN reservations r ON r.id=(
         SELECT next.id FROM reservations next
         WHERE next.device_id=d.id AND next.status='booked' AND next.ends_at>? ORDER BY next.starts_at,next.id LIMIT 1
-      ) ORDER BY ${deviceOrder}`, now, now),
+      ) WHERE d.removed=0 ORDER BY ${deviceOrder}`, now, now),
     rates: availableRates(currency),
     products: availableProducts(currency)
   };
@@ -385,7 +390,7 @@ function resolveQueue(id, status) {
 function reserveDevice(body) {
   const { name, phone } = contact(body);
   const deviceId = integer(body.deviceId, 1, Number.MAX_SAFE_INTEGER, 'دستگاه را انتخاب کنید.');
-  if (!get('SELECT id FROM devices WHERE id=?', deviceId)) reject(404, 'دستگاه پیدا نشد.');
+  if (!get('SELECT id FROM devices WHERE id=? AND removed=0', deviceId)) reject(404, 'دستگاه پیدا نشد.');
   const now = Date.now();
   const startsAt = integer(body.startsAt, now, Date.UTC(9999, 0, 1), 'زمان شروع رزرو باید در آینده باشد.');
   const duration = integer(body.minutes, 1, 1440, 'مدت رزرو باید بین ۱ تا ۱۴۴۰ دقیقه باشد.');
@@ -407,9 +412,25 @@ function addDevice(body) {
   const type = body.type;
   if (!Object.hasOwn(deviceTypes, type)) reject(400, 'نوع دستگاه را انتخاب کنید.');
   const number = integer(body.number, 1, 9999, 'شمارهٔ دستگاه باید عددی از ۱ تا ۹۹۹۹ باشد.');
-  const result = run('INSERT INTO devices(type, number) VALUES (?, ?) ON CONFLICT(type, number) DO NOTHING', type, number);
-  if (!result.changes) reject(409, 'این شماره برای همین نوع دستگاه قبلاً ثبت شده است.');
-  return { id: result.lastInsertRowid, type, number };
+  const device = get(`INSERT INTO devices(type,number) VALUES (?,?)
+    ON CONFLICT(type,number) DO UPDATE SET removed=0 WHERE devices.removed=1
+    RETURNING id,type,number`, type, number);
+  if (!device) reject(409, 'این شماره برای همین نوع دستگاه قبلاً ثبت شده است.');
+  return device;
+}
+
+function removeDevice(id) {
+  const device = get('SELECT removed FROM devices WHERE id=?', id);
+  if (!device) reject(404, 'دستگاه پیدا نشد.');
+  if (device.removed) return { ok: true };
+  if (get("SELECT id FROM plays WHERE device_id=? AND status='active'", id)) {
+    reject(409, 'برای حذف دستگاه، ابتدا بازی فعال آن را ببندید.');
+  }
+  if (get("SELECT id FROM reservations WHERE device_id=? AND status='booked' AND ends_at>?", id, Date.now())) {
+    reject(409, 'برای حذف دستگاه، ابتدا رزروهای فعال و آیندهٔ آن را لغو کنید.');
+  }
+  run('UPDATE devices SET removed=1 WHERE id=?', id);
+  return { ok: true };
 }
 
 function changePassword(res, body, owner) {
@@ -760,7 +781,7 @@ async function readJson(req) {
 async function handleApi(req, res, url, language) {
   const { pathname, searchParams } = url;
   const method = req.method;
-  const body = method === 'POST' || method === 'PUT' ? await readJson(req) : null;
+  const body = ['POST', 'PUT', 'DELETE'].includes(method) ? await readJson(req) : null;
   const current = currentUser(req);
   const route = `${method} ${pathname}`;
   if (route === 'GET /api/me') return {
@@ -831,6 +852,10 @@ async function handleApi(req, res, url, language) {
 
   if (current.role !== 'owner') reject(403, 'این بخش در دسترس مالک گیم‌نت است.');
   if (route === 'GET /api/reports') return report(searchParams);
+  if (route === 'GET /api/reports/stations') return {
+    now: Date.now(), currency: shopCurrency(),
+    devices: all(`SELECT d.id,d.type,d.number,d.removed FROM devices d ORDER BY ${deviceOrder}`)
+  };
   if (route === 'GET /api/reports.xlsx') return xlsx(res, searchParams, language);
   if (route === 'GET /api/reports.csv') return csv(res, searchParams, language);
   if (route === 'GET /api/settings') {
@@ -838,7 +863,7 @@ async function handleApi(req, res, url, language) {
     return {
       shop: shopName(), currency, rates: availableRates(currency),
       products: all('SELECT id,name,price,enabled FROM products WHERE currency=? ORDER BY id', currency),
-      devices: all(`SELECT d.* FROM devices d ORDER BY ${deviceOrder}`),
+      devices: all(`SELECT d.id,d.type,d.number FROM devices d WHERE d.removed=0 ORDER BY ${deviceOrder}`),
       staff: all("SELECT id,username,name,enabled FROM users WHERE role='staff' ORDER BY id")
     };
   }
@@ -848,6 +873,11 @@ async function handleApi(req, res, url, language) {
     return { currency: shopCurrency() };
   });
   if (route === 'POST /api/settings/devices') return addDevice(body);
+  const removal = method === 'DELETE' && /^\/api\/settings\/devices\/(\d+)$/.exec(pathname);
+  if (removal) {
+    const id = integer(Number(removal[1]), 1, Number.MAX_SAFE_INTEGER, 'شماره دستگاه معتبر نیست.');
+    return transaction(() => removeDevice(id));
+  }
   if (route === 'PUT /api/settings/password') return changePassword(res, body, current);
   if (route === 'PUT /api/settings/shop') {
     const value = cleanText(body.shop, 'نام گیم‌نت');

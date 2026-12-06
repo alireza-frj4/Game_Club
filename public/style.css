@@ -196,7 +196,10 @@ html[dir='ltr'] select { background-position: right 9px center; }
 .rate-title .icon { color: var(--tone,var(--accent)); }
 .device-roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 11px; }
 .device-numbers { display: flex; flex-wrap: wrap; gap: 6px; }
-.device-numbers .status { padding-inline: 8px; }
+.device-number { display: inline-flex; align-items: center; gap: 3px; padding-inline-start: 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-size: .73rem; white-space: nowrap; }
+.device-remove { display: grid; place-items: center; min-width: 32px; min-height: 32px; background: transparent; color: var(--muted); border: 0; border-radius: 6px; }
+.device-remove:hover, .device-remove:focus-visible { color: var(--red); background: #fb829012; }
+.device-remove .icon { width: 15px; height: 15px; }
 .password-fields { display: grid; gap: 12px; max-width: 390px; margin-block-end: 14px; }
 .owner-password .form-error { margin-block-end: 12px; }
 .rate-row { display: grid; grid-template-columns: .62fr 1fr 1fr; gap: 6px; align-items: center; padding-block: 4px; }
