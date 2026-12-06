@@ -1,0 +1,11 @@
+{
+  "name": "game-net-local",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check report-xlsx.mjs && node --check public/app.js && node --check public/calendar.mjs && node --check public/currency.mjs && node --check public/languages.mjs"
+  }
+}
